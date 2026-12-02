@@ -6,6 +6,7 @@ import httpx
 
 os.environ.setdefault("DISCORD_BOT_TOKEN", "test-token")
 os.environ.setdefault("DISCORD_GUILD_ID", "123")
+os.environ.setdefault("DISCORD_GUILD_IDS", "123")
 os.environ.setdefault("DISCORD_WRITE_GUILD_ID", os.environ["DISCORD_GUILD_ID"])
 
 import server

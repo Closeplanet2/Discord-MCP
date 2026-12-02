@@ -5,7 +5,7 @@ A local stdio MCP server that lets Codex read configured Discord servers and man
 ## Setup
 
 1. Create a Discord bot, invite it to each server, and enable **Message Content Intent** in the Discord Developer Portal. In the portal's **OAuth2 → URL Generator**, select the `bot` scope. Give it message write permissions in the D&D server and only **View Channel** and **Read Message History** in other servers.
-2. Put `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`, and `DISCORD_CHANGELOG_CHANNEL_ID` in `.env` for the D&D server. For several readable servers, use comma-separated `DISCORD_GUILD_IDS` and set `DISCORD_WRITE_GUILD_ID` to the D&D server ID. Never commit `.env`.
+2. Put `DISCORD_BOT_TOKEN`, comma-separated `DISCORD_GUILD_IDS`, `DISCORD_WRITE_GUILD_ID` (the D&D server), and `DISCORD_CHANGELOG_CHANNEL_ID` (its private changelog) in `.env`. Never commit `.env`.
 3. Install Python 3.11+ and run `python -m venv .venv`, then `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`.
 4. Register the stdio server with Codex, using `dotenv.exe -f <absolute .env path> run -- <absolute python.exe path> <absolute server.py path>` as the command and arguments. Restart Codex or start a new chat after changing the tool catalog.
 
@@ -21,7 +21,11 @@ DISCORD_WRITE_GUILD_ID=DND_GUILD_ID
 DISCORD_CHANGELOG_CHANNEL_ID=DND_CHANGELOG_CHANNEL_ID
 ```
 
-Keep the existing `DISCORD_BOT_TOKEN` and `DISCORD_GUILD_ID` values. `DISCORD_GUILD_IDS` controls which servers can be read. `DISCORD_WRITE_GUILD_ID` names the only server where MCP message changes are allowed. Restart the listener and Codex's MCP connection after changing `.env`. For more read-only servers, append their IDs to `DISCORD_GUILD_IDS`. No changelog channel is needed in those servers.
+Keep the existing `DISCORD_BOT_TOKEN` value. `DISCORD_GUILD_IDS` controls which servers can be read. `DISCORD_WRITE_GUILD_ID` names the only server where MCP message changes are allowed. Restart the listener and Codex's MCP connection after changing `.env`. For more read-only servers, append their IDs to `DISCORD_GUILD_IDS`. No changelog channel is needed in those servers.
+
+## Project skills
+
+Codex can discover the repository skills in `.agents/skills/`: `discord-server-research` for read-only lore and format research, and `discord-dnd-edit` for D&D message changes. Start a new Codex session to load newly added skills. You can also invoke them explicitly as `$discord-server-research` and `$discord-dnd-edit`.
 
 ## Changelog listener
 
