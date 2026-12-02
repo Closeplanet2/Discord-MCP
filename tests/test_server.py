@@ -6,6 +6,7 @@ import httpx
 
 os.environ.setdefault("DISCORD_BOT_TOKEN", "test-token")
 os.environ.setdefault("DISCORD_GUILD_ID", "123")
+os.environ.setdefault("DISCORD_WRITE_GUILD_ID", os.environ["DISCORD_GUILD_ID"])
 
 import server
 
@@ -46,6 +47,8 @@ class MessageToolsTest(unittest.TestCase):
             return {"permissions": str((1 << 10) | (1 << 11) | (1 << 16))}
         if path == "/channels/11/messages/22":
             return message()
+        if path == "/channels/14/messages/22":
+            return {**message(), "channel_id": "14"}
         if path == "/channels/11/messages/22/reactions/%F0%9F%90%89":
             return [{"id": "7", "username": "player"}]
         if path == "/channels/11/messages/pins":
@@ -127,12 +130,26 @@ class MessageToolsTest(unittest.TestCase):
             server.bulk_delete_messages("11", ["22", "22"])
         self.request_mock.assert_not_called()
 
-    def test_second_server_uses_its_own_guild_id(self):
+    def test_second_server_is_read_only(self):
         with patch.object(server, "GUILD_IDS", (server.GUILD_ID, "456")):
-            self.request_mock.return_value = {**message(), "channel_id": "14"}
-            result = server.send_message("14", "Hello", reply_to="22")
+            result = server.get_message("14", "22")
             self.assertIn("/456/14/22", result["url"])
-            self.assertEqual(self.request_mock.call_args.kwargs["data"]["message_reference"]["guild_id"], "456")
+            mutations = [
+                lambda: server.send_message("14", "No"),
+                lambda: server.edit_message("14", "22", content="No"),
+                lambda: server.delete_message("14", "22"),
+                lambda: server.bulk_delete_messages("14", ["22", "23"]),
+                lambda: server.crosspost_message("14", "22"),
+                lambda: server.add_reaction("14", "22", "🐉"),
+                lambda: server.remove_reaction("14", "22", "🐉"),
+                lambda: server.clear_reactions("14", "22"),
+                lambda: server.pin_message("14", "22"),
+                lambda: server.unpin_message("14", "22"),
+            ]
+            for mutate in mutations:
+                with self.assertRaises(ValueError):
+                    mutate()
+            self.request_mock.assert_not_called()
             with self.assertRaises(ValueError):
                 server.list_channels()
             with self.assertRaises(ValueError):

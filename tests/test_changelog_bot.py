@@ -2,10 +2,10 @@ import os
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
-from unittest.mock import patch
 
 os.environ.setdefault("DISCORD_BOT_TOKEN", "test-token")
 os.environ.setdefault("DISCORD_GUILD_ID", "123")
+os.environ.setdefault("DISCORD_WRITE_GUILD_ID", os.environ["DISCORD_GUILD_ID"])
 os.environ.setdefault("DISCORD_CHANGELOG_CHANNEL_ID", "456")
 
 import changelog_bot
@@ -45,16 +45,13 @@ class ChangelogTests(unittest.IsolatedAsyncioTestCase):
         await self.bot.on_raw_message_edit(payload)
         self.bot.log_change.assert_not_awaited()
 
-    async def test_second_server_routes_to_its_own_changelog(self):
-        with patch.object(changelog_bot, "CHANGELOG_CHANNELS", {123: 456, 999: 888}):
-            payload = SimpleNamespace(
-                guild_id=999, channel_id=777, message_id=101,
-                data={"content": "Second server"}, cached_message=None,
-            )
-            await self.bot.on_raw_message_edit(payload)
-        guild_id, entry = self.bot.log_change.await_args.args
-        self.assertEqual(guild_id, 999)
-        self.assertIn("/999/777/101", entry)
+    async def test_second_server_is_not_logged(self):
+        payload = SimpleNamespace(
+            guild_id=999, channel_id=777, message_id=101,
+            data={"content": "Second server"}, cached_message=None,
+        )
+        await self.bot.on_raw_message_edit(payload)
+        self.bot.log_change.assert_not_awaited()
 
 
 if __name__ == "__main__":

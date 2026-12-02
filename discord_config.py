@@ -13,22 +13,15 @@ def guild_ids() -> tuple[str, ...]:
     return ids
 
 
+def write_guild_id(allowed_guilds: tuple[str, ...]) -> str:
+    value = os.getenv("DISCORD_WRITE_GUILD_ID") or os.getenv("DISCORD_GUILD_ID", "")
+    if value not in allowed_guilds:
+        raise ValueError("Set DISCORD_WRITE_GUILD_ID to the D&D server ID in DISCORD_GUILD_IDS")
+    return value
+
+
 def changelog_channels(allowed_guilds: tuple[str, ...]) -> dict[int, int]:
-    raw = os.getenv("DISCORD_CHANGELOG_CHANNEL_IDS", "").strip()
-    if raw:
-        result = {}
-        for pair in raw.split(","):
-            parts = [part.strip() for part in pair.split(":")]
-            if len(parts) != 2 or any(not part.isascii() or not part.isdecimal() for part in parts):
-                raise ValueError("DISCORD_CHANGELOG_CHANNEL_IDS must use guild_id:channel_id pairs")
-            guild_id, channel_id = map(int, parts)
-            if guild_id in result:
-                raise ValueError("Duplicate changelog guild ID")
-            result[guild_id] = channel_id
-    elif len(allowed_guilds) == 1 and os.getenv("DISCORD_CHANGELOG_CHANNEL_ID", "").isdecimal():
-        result = {int(allowed_guilds[0]): int(os.environ["DISCORD_CHANGELOG_CHANNEL_ID"])}
-    else:
-        raise ValueError("Set DISCORD_CHANGELOG_CHANNEL_IDS for every configured server")
-    if set(result) != {int(value) for value in allowed_guilds}:
-        raise ValueError("Provide one changelog channel for each configured server")
-    return result
+    channel_id = os.getenv("DISCORD_CHANGELOG_CHANNEL_ID", "")
+    if not channel_id.isascii() or not channel_id.isdecimal():
+        raise ValueError("Set DISCORD_CHANGELOG_CHANNEL_ID for the D&D server")
+    return {int(write_guild_id(allowed_guilds)): int(channel_id)}

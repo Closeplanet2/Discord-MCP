@@ -4,12 +4,13 @@ from urllib.parse import quote
 
 import httpx
 from mcp.server import MCPServer
-from discord_config import guild_ids
+from discord_config import guild_ids, write_guild_id
 
 mcp = MCPServer("D&D Discord")
 TOKEN = os.environ["DISCORD_BOT_TOKEN"]
 GUILD_IDS = guild_ids()
 GUILD_ID = GUILD_IDS[0]  # Legacy default for one-server installations.
+WRITE_GUILD_ID = write_guild_id(GUILD_IDS)
 BASE = "https://discord.com/api/v10"
 FORUM_TYPES = {15, 16}
 MESSAGE_TYPES = {0, 5, 10, 11, 12}
@@ -67,10 +68,22 @@ def message_channel(channel_id: str) -> dict:
     return item
 
 
+def writable_channel(channel_id: str) -> dict:
+    item = message_channel(channel_id)
+    if item["guild_id"] != WRITE_GUILD_ID:
+        raise ValueError("Messages can only be changed in the configured D&D server")
+    return item
+
+
 def message_path(channel_id: str, message_id: str) -> str:
     message_channel(channel_id)
     message_id = snowflake(message_id, "message_id")
     return f"/channels/{channel_id}/messages/{message_id}"
+
+
+def writable_message_path(channel_id: str, message_id: str) -> str:
+    writable_channel(channel_id)
+    return f"/channels/{channel_id}/messages/{snowflake(message_id, 'message_id')}"
 
 
 def emoji_path(emoji: str) -> str:
@@ -344,7 +357,7 @@ def send_message(
     allow_mentions: bool = False,
 ) -> dict:
     """Post a message or reply in a text channel or thread. Mentions are off by default."""
-    guild_id = message_channel(channel_id)["guild_id"]
+    guild_id = writable_channel(channel_id)["guild_id"]
     if len(content) > 2000:
         raise ValueError("content exceeds Discord's 2000-character limit")
     if embeds is not None and len(embeds) > 10:
@@ -373,7 +386,7 @@ def edit_message(
     allow_mentions: bool = False,
 ) -> dict:
     """Edit a message authored by the bot. Discord does not allow editing others' text."""
-    path = message_path(channel_id, message_id)
+    path = writable_message_path(channel_id, message_id)
     if content is None and embeds is None:
         raise ValueError("Provide content or embeds to edit")
     if content is not None and len(content) > 2000:
@@ -391,7 +404,7 @@ def edit_message(
 @mcp.tool()
 def delete_message(channel_id: str, message_id: str) -> dict:
     """Delete a message. Other authors' messages require Manage Messages."""
-    path = message_path(channel_id, message_id)
+    path = writable_message_path(channel_id, message_id)
     request("DELETE", path)
     return {"deleted": True, "channel_id": channel_id, "message_id": message_id}
 
@@ -399,7 +412,7 @@ def delete_message(channel_id: str, message_id: str) -> dict:
 @mcp.tool()
 def bulk_delete_messages(channel_id: str, message_ids: list[str]) -> dict:
     """Delete 2–100 recent messages; requires Manage Messages, max age 14 days."""
-    message_channel(channel_id)
+    writable_channel(channel_id)
     ids = [snowflake(value, "message_id") for value in message_ids]
     if not 2 <= len(ids) <= 100 or len(set(ids)) != len(ids):
         raise ValueError("Provide 2–100 distinct message IDs")
@@ -410,17 +423,17 @@ def bulk_delete_messages(channel_id: str, message_ids: list[str]) -> dict:
 @mcp.tool()
 def crosspost_message(channel_id: str, message_id: str) -> dict:
     """Publish an announcement message to channels following it."""
-    item = message_channel(channel_id)
+    item = writable_channel(channel_id)
     if item["type"] != 5:
         raise ValueError("Crossposting requires an announcement channel")
-    path = message_path(channel_id, message_id)
+    path = writable_message_path(channel_id, message_id)
     return brief(request("POST", path + "/crosspost"), item["guild_id"])
 
 
 @mcp.tool()
 def add_reaction(channel_id: str, message_id: str, emoji: str) -> dict:
     """React as the bot with Unicode emoji or a custom emoji name:id."""
-    path = message_path(channel_id, message_id)
+    path = writable_message_path(channel_id, message_id)
     request("PUT", path + f"/reactions/{emoji_path(emoji)}/@me")
     return {"reacted": True, "message_id": message_id, "emoji": emoji}
 
@@ -430,7 +443,7 @@ def remove_reaction(
     channel_id: str, message_id: str, emoji: str, user_id: str | None = None
 ) -> dict:
     """Remove the bot's reaction, or another user's with Manage Messages."""
-    path = message_path(channel_id, message_id)
+    path = writable_message_path(channel_id, message_id)
     user = snowflake(user_id, "user_id") if user_id else "@me"
     request("DELETE", path + f"/reactions/{emoji_path(emoji)}/{user}")
     return {"removed": True, "message_id": message_id, "emoji": emoji, "user_id": user}
@@ -453,7 +466,7 @@ def list_reactions(
 @mcp.tool()
 def clear_reactions(channel_id: str, message_id: str, emoji: str | None = None) -> dict:
     """Remove all reactions, or all of one emoji; requires Manage Messages."""
-    path = message_path(channel_id, message_id) + "/reactions"
+    path = writable_message_path(channel_id, message_id) + "/reactions"
     if emoji:
         path += f"/{emoji_path(emoji)}"
     request("DELETE", path)
@@ -480,7 +493,7 @@ def list_pins(channel_id: str, limit: int = 50, before: str | None = None) -> di
 @mcp.tool()
 def pin_message(channel_id: str, message_id: str) -> dict:
     """Pin a message; requires Pin Messages permission."""
-    message_path(channel_id, message_id)
+    writable_message_path(channel_id, message_id)
     request("PUT", f"/channels/{channel_id}/messages/pins/{message_id}")
     return {"pinned": True, "message_id": message_id}
 
@@ -488,7 +501,7 @@ def pin_message(channel_id: str, message_id: str) -> dict:
 @mcp.tool()
 def unpin_message(channel_id: str, message_id: str) -> dict:
     """Unpin a message; requires Pin Messages permission."""
-    message_path(channel_id, message_id)
+    writable_message_path(channel_id, message_id)
     request("DELETE", f"/channels/{channel_id}/messages/pins/{message_id}")
     return {"unpinned": True, "message_id": message_id}
 
