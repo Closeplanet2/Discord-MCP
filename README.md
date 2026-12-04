@@ -29,7 +29,7 @@ Codex can discover the repository skills in `.agents/skills/`: `discord-server-r
 
 ## Changelog listener
 
-The D&D server's private `#changelog` channel should be readable by its administrators and the bot. The listener logs new messages, text edits, attachment changes, pins, deletes, bulk deletes, and reaction changes from D&D channels the bot can access. It ignores activity in all other servers. Entries link to the source message and include up to 500 characters of text. Changelog entries themselves are excluded to prevent a loop. Mentions and link previews are disabled in log posts.
+The D&D server's private `#changelog` channel should be readable by its administrators and the bot. The listener logs message activity plus channel, category, and thread creation, updates, and deletion in the D&D server. It ignores activity in all other servers. Message entries link to the source and include up to 500 characters of text. Changelog entries themselves are excluded to prevent a loop. Mentions and link previews are disabled in log posts.
 
 Run the listener separately from the MCP server, and keep it running:
 
@@ -42,9 +42,13 @@ The listener receives events only while connected. Discord does not supply the o
 
 ## Tools
 
-Read: `discord_status`, `list_guilds`, `message_permissions`, `list_channels`, `list_forum_threads`, `search_messages`, `channel_history`, `get_message`, `list_reactions`, `list_pins`.
+Read: `discord_status`, `list_guilds`, `message_permissions`, `list_channels`, `get_channel`, `list_forum_threads`, `search_messages`, `channel_history`, `get_message`, `list_reactions`, `list_pins`.
 
-Write: `send_message` (including replies and embeds), `edit_message`, `delete_message`, `bulk_delete_messages`, `crosspost_message`, `add_reaction`, `remove_reaction`, `clear_reactions`, `pin_message`, `unpin_message`.
+Message writes: `send_message` (including replies and embeds), `edit_message`, `delete_message`, `bulk_delete_messages`, `crosspost_message`, `add_reaction`, `remove_reaction`, `clear_reactions`, `pin_message`, `unpin_message`.
+
+Structure writes: `create_channel` (text, voice, category, announcement, stage, forum, media), `edit_channel`, `move_channel`, `delete_channel`, `set_channel_permissions`, `delete_channel_permissions`, `create_forum_post`, `create_thread`, `edit_thread`. `delete_channel` also deletes threads. Category deletion leaves its child channels uncategorized. All structure writes are restricted to `DISCORD_WRITE_GUILD_ID`.
+
+Creating, editing, moving, or deleting channels requires **Manage Channels**; changing permission overwrites additionally requires **Manage Roles**. Thread actions require the relevant thread or message permissions. `message_permissions(channel_id)` reports these effective permissions for a channel or category. `edit_channel(overwrites=...)` replaces the complete overwrite list, and `edit_channel(available_tags=...)` replaces the complete forum tag list: read the current channel first. `set_channel_permissions` edits one overwrite using decimal Discord permission bitfields. Discord enforces unsupported channel types and feature limits. The tool tests mock writes; they do not create or delete real channels.
 
 Use `list_guilds` to see configured servers. Pass `guild_id` to `list_channels` and guild-wide `search_messages` when multiple servers are configured; searches limited to a `channel_id` infer its server. Other tools infer the server from the channel ID. Read tools accept channels in any configured server. All write tools reject channels outside `DISCORD_WRITE_GUILD_ID`. Discord also enforces the bot's permissions, so remove write permissions from its role in other servers. Message content can only be edited by its author; deleting other users' messages and clearing their reactions require **Manage Messages**. Posting in threads requires **Send Messages in Threads**. Pins require **Pin Messages**. `message_permissions(channel_id)` reports the bot's effective permissions in a channel.
 

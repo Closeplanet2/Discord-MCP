@@ -57,6 +57,46 @@ class ChangelogBot(discord.Client):
     async def on_ready(self) -> None:
         logging.info("Changelog listener connected as %s", self.user)
 
+    async def on_guild_channel_create(self, channel: discord.abc.GuildChannel) -> None:
+        if self.tracked(channel.guild.id, channel.id):
+            await self.log_change(
+                channel.guild.id,
+                f"**Channel created**: {channel.name} (`{channel.id}`), type {channel.type}"
+                f"\nCategory: {channel.category.name if channel.category else '[none]'}",
+            )
+
+    async def on_guild_channel_update(self, before: discord.abc.GuildChannel, after: discord.abc.GuildChannel) -> None:
+        if not self.tracked(after.guild.id, after.id):
+            return
+        changes = []
+        for field in ("name", "position", "category_id", "topic", "nsfw", "overwrites"):
+            if getattr(before, field, None) != getattr(after, field, None):
+                changes.append(f"{field}: {excerpt(str(getattr(before, field, None)))} → {excerpt(str(getattr(after, field, None)))}")
+        if changes:
+            await self.log_change(after.guild.id, f"**Channel updated**: {after.name} (`{after.id}`)\n" + "\n".join(changes))
+
+    async def on_guild_channel_delete(self, channel: discord.abc.GuildChannel) -> None:
+        if self.tracked(channel.guild.id, channel.id):
+            await self.log_change(channel.guild.id, f"**Channel deleted**: {channel.name} (`{channel.id}`), type {channel.type}")
+
+    async def on_thread_create(self, thread: discord.Thread) -> None:
+        if self.tracked(thread.guild.id, thread.id):
+            await self.log_change(thread.guild.id, f"**Thread created**: {thread.name}\n{link(thread.guild.id, thread.id, thread.id)}")
+
+    async def on_thread_update(self, before: discord.Thread, after: discord.Thread) -> None:
+        if not self.tracked(after.guild.id, after.id):
+            return
+        changes = []
+        for field in ("name", "archived", "locked", "applied_tags"):
+            if getattr(before, field, None) != getattr(after, field, None):
+                changes.append(f"{field}: {excerpt(str(getattr(before, field, None)))} → {excerpt(str(getattr(after, field, None)))}")
+        if changes:
+            await self.log_change(after.guild.id, f"**Thread updated**: {after.name}\n{link(after.guild.id, after.id, after.id)}\n" + "\n".join(changes))
+
+    async def on_thread_delete(self, thread: discord.Thread) -> None:
+        if self.tracked(thread.guild.id, thread.id):
+            await self.log_change(thread.guild.id, f"**Thread deleted**: {thread.name} (`{thread.id}`)")
+
     async def on_message(self, message: discord.Message) -> None:
         if not self.tracked(message.guild.id if message.guild else None, message.channel.id):
             return

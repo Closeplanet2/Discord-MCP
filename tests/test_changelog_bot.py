@@ -54,6 +54,19 @@ class ChangelogTests(unittest.IsolatedAsyncioTestCase):
         await self.bot.on_raw_message_edit(payload)
         self.bot.log_change.assert_not_awaited()
 
+    async def test_channel_changes_log_only_dnd_server(self):
+        channel = SimpleNamespace(
+            id=789, name="lore", type="text", category=None,
+            guild=SimpleNamespace(id=123),
+        )
+        await self.bot.on_guild_channel_create(channel)
+        self.assertEqual(self.bot.log_change.await_args.args[0], 123)
+        self.assertIn("Channel created", self.bot.log_change.await_args.args[1])
+        self.bot.log_change.reset_mock()
+        channel.guild.id = 999
+        await self.bot.on_guild_channel_create(channel)
+        self.bot.log_change.assert_not_awaited()
+
 
 if __name__ == "__main__":
     unittest.main()
